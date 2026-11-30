@@ -587,14 +587,17 @@ sub win32_spawn {
         }
     }
 
-    ## Mark all open file handles as non-inheritable except for the fds
-    ## that have been explicitly set up for the child (0, 1, 2).  This
-    ## prevents caller-owned handles (e.g. File::Temp directories) from
-    ## being inherited and keeping resources locked for the lifetime of
-    ## the child process.
+    ## Mark all open file handles as non-inheritable except for the
+    ## standard I/O fds and any fds explicitly set up for the child.
+    ## This prevents caller-owned handles (e.g. File::Temp directories)
+    ## from being inherited and keeping resources locked for the lifetime
+    ## of the child process.
     ## See https://github.com/cpan-authors/IPC-Run/issues/141
+    ##
+    ## Always preserve 0, 1, 2: when no I/O redirections are specified
+    ## the child must inherit the parent's stdio handles.  (GH#299)
     {
-        my %kid_fds;
+        my %kid_fds = ( 0 => 1, 1 => 1, 2 => 1 );
         for my $op (@$ops) {
             $kid_fds{ $op->{KFD} }  = 1 if defined $op->{KFD};
             $kid_fds{ $op->{KFD1} } = 1 if defined $op->{KFD1};
