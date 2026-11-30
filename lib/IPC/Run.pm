@@ -2807,6 +2807,14 @@ sub _dup2_gently {
         $self->{DEBUG_FD} = _dup $self->{DEBUG_FD};
         $fds{$self->{DEBUG_FD}}{needed} = 1;
     }
+    if ( defined $self->{SYNC_WRITER_FD} && $self->{SYNC_WRITER_FD} == $fd2 ) {
+        $self->{SYNC_WRITER_FD} = _dup $self->{SYNC_WRITER_FD};
+        $fds{$self->{SYNC_WRITER_FD}}{needed} = 1;
+    }
+    if ( defined $self->{CODEREF_ERR_FD} && $self->{CODEREF_ERR_FD} == $fd2 ) {
+        $self->{CODEREF_ERR_FD} = _dup $self->{CODEREF_ERR_FD};
+        $fds{$self->{CODEREF_ERR_FD}}{needed} = 1;
+    }
     _dup2_rudely( $fd1, $fd2 );
 }
 
