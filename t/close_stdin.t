@@ -29,7 +29,7 @@ BEGIN {
     }
 }
 
-use Test::More tests => 13;
+use Test::More tests => 15;
 use IPC::Run::Debug qw( _map_fds );
 use IPC::Run qw( start pump finish timeout );
 
@@ -208,4 +208,40 @@ my @echoer = ( $^X, '-pe', 'BEGIN { $| = 1 }' );
 
     like( $collected, qr/total: 5/, "child received all input before close_stdin" );
     like( $collected, qr/line 5/,   "all lines processed" );
+}
+
+## Test 9: close_stdin with multiple input fds (regression for _clobber skip bug)
+## When a harness has two input pipes (e.g. fd 0 and fd 3), _clobber() modifies
+## @{$self->{PIPES}} in-place.  Perl's for-loop iterates by index on the live
+## AV, so the second input pipe was skipped — leaving it open and leaking fds.
+{
+    my @reader = ( $^X, '-e', '
+        $| = 1;
+        # Read stdin (fd 0) to EOF
+        my $stdin_data = do { local $/; <STDIN> };
+        # Read fd 3 to EOF
+        open my $fh3, "<&=", 3 or die "open fd 3: $!";
+        my $fd3_data = do { local $/; <$fh3> };
+        close $fh3;
+        print "stdin=$stdin_data fd3=$fd3_data\n";
+    ' );
+
+    my $fd_map_before = _map_fds;
+
+    my ( $in0, $in3, $out ) = ( '', '', '' );
+    my $h = start \@reader, '<', \$in0, '3<', \$in3, '>', \$out, timeout(5);
+
+    $in0 = "hello";
+    $in3 = "world";
+    pump $h until $in0 eq '' && $in3 eq '';
+
+    $h->close_stdin;
+
+    while ( $h->pumpable ) {
+        $h->pump;
+    }
+    $h->finish;
+
+    like( $out, qr/stdin=hello/, "close_stdin closes primary input fd" );
+    like( $out, qr/fd3=world/,  "close_stdin closes secondary input fd (not skipped)" );
 }
