@@ -21,8 +21,8 @@ BEGIN {
     }
 }
 
-use Test::More tests => 16;
-use IPC::Run qw( :filters run io );
+use Test::More tests => 18;
+use IPC::Run qw( :filters run start harness io );
 use IPC::Run::Debug qw( _map_fds );
 
 my $text           = "Hello World\n";
@@ -129,4 +129,26 @@ SKIP: {
     is( _map_fds, $fd_map );
     is( $send,    $text );
     is( $recv,    $text );
+}
+
+SKIP: {
+    if ( IPC::Run::Win32_MODE() ) {
+        skip( "No fork on $^O", 2 );
+    }
+
+    spit $in_file, $text;
+
+    $fd_map = _map_fds;
+    eval {
+        start(
+            io( $in_file, '>', \$recv ),
+            [@perl, '-e', '1'],
+            "<$in_file",
+            _simulate_open_failure => 1,
+        );
+    };
+    like( $@, qr/simulated open failure/, "IO object cleanup doesn't mask error" );
+    is( _map_fds, $fd_map, "no fd leak when IO object in close_on_fail" );
+
+    wipe $in_file;
 }
