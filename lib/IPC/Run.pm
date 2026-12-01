@@ -2305,14 +2305,6 @@ sub harness {
                     ## was absorbed as a no-op.  See GH#124.
                 }
 
-                elsif ( $_ eq 'init' ) {
-                    croak "No command before '$_'" unless $cur_kid;
-                    push @{ $cur_kid->{OPS} }, {
-                        TYPE => 'init',
-                        SUB  => shift @args,
-                    };
-                }
-
                 elsif ( $succinct && $first_parse ) {
                     ## It's not an opcode, and no explicit opcodes have been
                     ## seen yet, so assume it's a file name.
@@ -2626,7 +2618,14 @@ sub _open_pipes {
 
     if (@errs) {
         for (@close_on_fail) {
-            _close($_);
+            eval {
+                if ( ref $_ && $_->isa('IPC::Run::IO') ) {
+                    $_->close;
+                }
+                else {
+                    _close($_);
+                }
+            };
             $_ = undef;
         }
         for ( keys %{ $self->{PTYS} } ) {
