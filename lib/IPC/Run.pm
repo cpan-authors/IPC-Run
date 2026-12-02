@@ -1700,6 +1700,11 @@ sub _write {
     return $r;
 }
 
+sub _flush_child_output {
+    close STDOUT if defined fileno STDOUT;
+    close STDERR if defined fileno STDERR;
+}
+
 =pod
 
 =over
@@ -3006,6 +3011,7 @@ sub _do_kid_and_exit {
     ## on the sync pipe, so the child can't do I/O with the parent until
     ## the sync pipe is closed).
     if ($kid_err) {
+        _flush_child_output();
         if ( defined $self->{CODEREF_ERR_FD} ) {
             _write $self->{CODEREF_ERR_FD}, $kid_err;
             POSIX::close $self->{CODEREF_ERR_FD};
@@ -3015,6 +3021,12 @@ sub _do_kid_and_exit {
 
     POSIX::close $self->{CODEREF_ERR_FD}
       if defined $self->{CODEREF_ERR_FD};
+
+    ## Flush PerlIO buffers before _exit().  POSIX::_exit() bypasses
+    ## PerlIO cleanup, so any print() output still buffered is silently
+    ## lost.  We use Perl-level close() (which flushes then closes) rather
+    ## than POSIX::close() (which only closes the fd without flushing).
+    _flush_child_output();
 
     ## Use POSIX::_exit to avoid global destruction, since this might
     ## cause DESTROY() to be called on objects created in the parent
