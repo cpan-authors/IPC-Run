@@ -21,7 +21,7 @@ BEGIN {
     }
 }
 
-use Test::More tests => 16;
+use Test::More tests => 20;
 use IPC::Run qw( :filters run io );
 use IPC::Run::Debug qw( _map_fds );
 
@@ -111,6 +111,23 @@ SKIP: {
     ok( !$? );
     is( _map_fds, $fd_map );
     is( $recv,    $text );
+
+    ##
+    ## Input from a file, append mode (>>)
+    ## The existing scalar value must be preserved and new data appended.
+    ##
+  SCOPE: {
+        spit $in_file, $text;
+        $recv   = 'KEEP:';
+        $fd_map = _map_fds;
+        $r      = run io( $in_file, '>>', \$recv );
+        wipe $in_file;
+        ok( $r, 'append-mode io() succeeds' );
+    }
+
+    ok( !$? );
+    is( _map_fds, $fd_map );
+    is( $recv, 'KEEP:' . $text, 'append mode preserves existing scalar data' );
 
     ##
     ## Output to a file
