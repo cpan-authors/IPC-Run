@@ -22,10 +22,7 @@ BEGIN {
 }
 
 use Test::More;
-use IPC::Run qw( :filters :filter_imp start run );
-
-require './t/lib/Test.pm';
-IPC::Run::Test->import();
+use IPC::Run qw( start pump finish timeout );
 
 BEGIN {
     if ( IPC::Run::Win32_MODE() ) {
@@ -33,7 +30,7 @@ BEGIN {
         exit(0);
     }
     else {
-        plan tests => 3;
+        plan tests => 4;
     }
 }
 
@@ -41,31 +38,35 @@ my @receiver = (
     $^X,
     '-e',
     <<'END_RECEIVER',
-      my $which = "          ";
-      sub s{ $which = $_[0] };
-      $SIG{$_}=\&s for (qw(USR1 USR2));
+      my $which = "IDLE";
+      $SIG{USR1} = sub { $which = "USR1" };
+      $SIG{USR2} = sub { $which = "USR2" };
       $| = 1;
-      print "Ok\n";
-      for (1..10) { sleep 1; print $which, "\n" }
+      print "ready\n";
+      for (1..30) { sleep 1; print "$which\n" }
 END_RECEIVER
 );
 
 my $h;
 my $out;
 
-$h = start \@receiver, \undef, \$out;
-pump $h until $out =~ /Ok/;
-ok 1;
-$out = "";
-$h->signal("USR2");
-pump $h;
-$h->signal("USR1");
-pump $h;
-$h->signal("USR2");
-pump $h;
-$h->signal("USR1");
-pump $h;
-ok $out, "USR2\nUSR1\nUSR2\nUSR1\n";
+$h = start \@receiver, \undef, \$out, timeout(30);
+pump $h until $out =~ /ready/;
+ok( 1, 'child started and printed ready marker' );
+$out = '';
+
+my @send = qw( USR2 USR1 USR2 USR1 );
+my %sent;
+for my $sig (@send) {
+    $h->signal($sig);
+    $sent{$sig}++;
+    pump $h until ( () = $out =~ /\b$sig\b/g ) >= $sent{$sig};
+}
+
+my @got = grep { /^USR[12]$/ } split /\n/, $out;
+is( scalar @got, 4, 'received exactly 4 signal-triggered lines' );
+is_deeply( \@got, \@send, 'signals delivered in correct order' );
+
 $h->signal("TERM");
 finish $h;
-ok(1);
+ok( 1, 'child terminated cleanly' );
