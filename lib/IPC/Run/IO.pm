@@ -271,7 +271,7 @@ sub init {
 
     $self->{SOURCE_EMPTY} = 0;
     ${ $self->{DEST} } = ''
-      if $self->mode =~ /r/ && ref $self->{DEST} eq 'SCALAR';
+      if $self->mode eq 'r' && ref $self->{DEST} eq 'SCALAR';
 
     $self->open if defined $self->filename;
     $self->{FD} = $self->fileno;
