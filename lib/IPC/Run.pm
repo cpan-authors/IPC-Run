@@ -2911,7 +2911,12 @@ sub _do_kid_and_exit {
 
         if ( $kid->{ENV} ) {
             foreach my $k ( keys %{ $kid->{ENV} } ) {
-                $ENV{$k} = $kid->{ENV}{$k};
+                if ( defined $kid->{ENV}{$k} ) {
+                    $ENV{$k} = $kid->{ENV}{$k};
+                }
+                else {
+                    delete $ENV{$k};
+                }
             }
         }
 
@@ -4945,10 +4950,14 @@ For setting environment variables in the child process without affecting the
 parent, use the C<env> option (a hash reference of key/value pairs):
 
    run(
-      \cmd,
-         ...
-         env => { FOO => 'BAR', BAZ => 'QUX' }
+      \@cmd,
+         env => { FOO => 'BAR', BAZ => 'QUX' },
+         '>', \$out,
    );
+
+Pass C<undef> as a value to delete a variable from the child's environment:
+
+   run( \@cmd, env => { NOISY_FLAG => undef }, '>', \$out );
 
 The C<env> variables are applied in the child process before any C<init> subs
 run, so C<init> can still override individual variables if needed.  The parent
