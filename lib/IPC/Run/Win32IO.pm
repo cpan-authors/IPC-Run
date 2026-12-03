@@ -41,7 +41,7 @@ use Symbol;
 use Text::ParseWords;
 use Win32::Process;
 use IPC::Run::Debug qw( :default _debugging_level );
-use IPC::Run::Win32Helper qw( _inherit _dont_inherit );
+use IPC::Run::Win32Helper qw( _inherit _dont_inherit _dont_inherit_except );
 use Fcntl qw( O_TEXT O_RDONLY );
 
 use base qw( IPC::Run::IO );
@@ -345,6 +345,18 @@ sub _spawn_pumper {
     #   open STDERR, ">&$debug_fd" or croak "$! dup2()ing $debug_fd (pumper's STDERR/debug_fd)";       #### ADD
 
     _debug "pump cmd line: ", $cmd_line if _debugging_details;
+
+    ## Prevent pumper from inheriting caller-owned handles (GH#141).
+    ## The _inherit() call above already made the pumper's own fds
+    ## inheritable; mark everything else non-inheritable.
+    _dont_inherit_except(
+        0          => 1,
+        1          => 1,
+        2          => 1,
+        $stdin_fd  => 1,
+        $stdout_fd => 1,
+        $debug_fd  => 1,
+    );
 
     my $process;
     Win32::Process::Create(
