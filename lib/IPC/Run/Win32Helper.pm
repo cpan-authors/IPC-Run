@@ -32,6 +32,7 @@ BEGIN {
       win32_spawn
       win32_parse_cmd_line
       _dont_inherit
+      _dont_inherit_except
       _inherit
     );
 }
@@ -98,6 +99,20 @@ sub _inherit {    #### REMOVE
 #      SetHandleInformation( $osfh, HANDLE_FLAG_INHERIT, HANDLE_FLAG_INHERIT );
 #   }
 #}
+
+## Mark all open file descriptors as non-inheritable EXCEPT the ones
+## whose fd numbers are passed as keys.  Silently skips fds that are
+## not open or whose OS handle is invalid.
+sub _dont_inherit_except {
+    my (%keep) = @_;
+    my $max_fds = 512;
+    for my $fd ( 0 .. $max_fds - 1 ) {
+        next if $keep{$fd};
+        my $osfh = FdGetOsFHandle($fd);
+        next unless defined $osfh && $osfh != C_ABI_INVALID_HANDLE_VALUE;
+        SetHandleInformation( $osfh, HANDLE_FLAG_INHERIT, 0 );
+    }
+}
 
 =pod
 
@@ -455,8 +470,6 @@ sub _save {
 
     $saved->{$fd}          = $saved_fd;
     $saved_as->{$saved_fd} = $fd;
-
-    _dont_inherit $saved->{$fd};
 }
 
 sub _dup2_gently {
