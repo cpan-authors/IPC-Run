@@ -4443,11 +4443,17 @@ sub new_appender($) {
 
 =item new_string_source
 
-TODO: Needs confirmation. Was previously undocumented. in this module.
+Returns a filter sub that feeds data from a string or list of strings
+into a filter chain.  Accepts a scalar ref (drains it once), a plain
+string, an array ref, or a list of strings:
 
-This is a filter which is exportable. Returns a sub which appends the data passed in to the output buffer and returns 1 if data was appended. 0 if it was an empty string and undef if no data was passed. 
+   new_string_source( \$scalar )      # drains $$scalar, sets it to undef
+   new_string_source( "hello" )       # feeds "hello", then EOF
+   new_string_source( "a", "b" )      # feeds "a", then "b", then EOF
+   new_string_source( \@array )       # shifts off elements one at a time
 
-NOTE: Any additional variables passed to new_string_source will be passed to the sub every time it's called and appended to the output. 
+The returned sub returns 1 when data was appended to the output buffer,
+0 when an empty string was provided, and C<undef> at EOF (no more data).
 
 =cut
 
@@ -4459,6 +4465,8 @@ sub new_string_source {
     else {
         $ref = shift;
     }
+
+    $ref = [$ref] if defined $ref && !ref $ref;
 
     return ref $ref eq 'SCALAR'
       ? sub {
@@ -4488,9 +4496,14 @@ sub new_string_source {
 
 =item new_string_sink
 
-TODO: Needs confirmation. Was previously undocumented.
+Returns a filter sub that collects output from a filter chain into a
+scalar.  Pass a reference to the destination scalar:
 
-This is a filter which is exportable. Returns a sub which pops the data out of the input stream and pushes it onto the string.
+   my $collected;
+   new_string_sink( \$collected )
+
+The returned sub appends each chunk of data from the filter chain to
+C<$$string_ref> and returns 1 on each successful read.
 
 =cut
 
