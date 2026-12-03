@@ -2361,6 +2361,18 @@ sub _open_pipes {
 
     my @close_on_fail;
 
+    ## On harness restart, previous calls to _open_pipes left synthetic ops
+    ## in kids' OPS arrays: 'PIPE' ops for pipeline stdin plumbing and shared
+    ## output ops duplicated by the sharing loop below.  Restore OPS to their
+    ## pre-sharing state so they don't accumulate and cause fd leaks (the
+    ## shared ops would be processed twice, opening a pipe pair whose fds
+    ## are then overwritten and lost).
+    if ( $self->{_orig_kid_ops} ) {
+        for my $kid ( @{ $self->{KIDS} } ) {
+            $kid->{OPS} = [ @{ $self->{_orig_kid_ops}{ $kid->{NUM} } } ];
+        }
+    }
+
     ## When a pipe character is seen, a pipe is created.  $pipe_read_fd holds
     ## the dangling read end of the pipe until we get to the next process.
     my $pipe_read_fd;
@@ -2650,6 +2662,12 @@ sub _open_pipes {
     ## have closed (when $self->{PIPES} has emptied).  This means that we
     ## need to scan the KIDS whenever @{$self->{PIPES}} is empty to see
     ## if there any of them are still alive.
+    ## Save each kid's OPS before the sharing loop modifies them, so we
+    ## can restore them on harness restart (see the top of _open_pipes).
+    for my $kid ( @{ $self->{KIDS} } ) {
+        $self->{_orig_kid_ops}{ $kid->{NUM} } = [ @{ $kid->{OPS} } ];
+    }
+
     for ( my $num = 0; $num < $#{ $self->{KIDS} }; ++$num ) {
         for ( reverse @output_fds_accum ) {
             next unless defined $_;
