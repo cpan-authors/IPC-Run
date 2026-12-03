@@ -2893,13 +2893,22 @@ sub _do_kid_and_exit {
             delete @fds{0..2};
         }
 
-        for my $sibling ( @{ $self->{KIDS} } ) {
-            for ( @{ $sibling->{OPS} } ) {
-                if ( $_->{TYPE} =~ /^.pty.$/ ) {
-                    $_->{TFD} = $self->{PTYS}->{ $_->{PTY_ID} }->fileno;
-                    $fds{$_->{TFD}}{needed} = 1;
-                }
+        for ( @{ $kid->{OPS} } ) {
+            if ( $_->{TYPE} =~ /^.pty.$/ ) {
+                $_->{TFD} = $self->{PTYS}->{ $_->{PTY_ID} }->fileno;
+                $fds{$_->{TFD}}{needed} = 1;
+            }
+        }
 
+        ## Register pty slave fds not used by this child so the mass
+        ## close below will clean them up.  The pty block above converts
+        ## every harness-level pty master to a slave, but only this
+        ## child's pty fds should survive into exec().
+        if ( %{ $self->{PTYS} } ) {
+            for my $pty_id ( keys %{ $self->{PTYS} } ) {
+                next unless defined $self->{PTYS}->{$pty_id};
+                my $fd = $self->{PTYS}->{$pty_id}->fileno;
+                $fds{$fd} = {} unless exists $fds{$fd};
             }
         }
 
