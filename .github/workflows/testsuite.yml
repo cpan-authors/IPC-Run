@@ -153,7 +153,7 @@ jobs:
         timeout-minutes: 5
 
   macOS:
-    needs: [ubuntu, linux]
+    needs: [ubuntu]
     runs-on: macos-latest
 
     env:
@@ -186,7 +186,7 @@ jobs:
         timeout-minutes: 5
 
   windows:
-    needs: [ubuntu, linux]
+    needs: [ubuntu]
     runs-on: windows-latest
 
     env:
