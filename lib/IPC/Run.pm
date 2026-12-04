@@ -1645,7 +1645,16 @@ sub _spawn {
     }
 
     $kid->{PID} = fork();
-    croak "$! during fork" unless defined $kid->{PID};
+    unless ( defined $kid->{PID} ) {
+        my $fork_err = "$!";
+        _close $sync_reader_fd;
+        _close $self->{SYNC_WRITER_FD};
+        if ( defined $coderef_err_reader_fd ) {
+            _close $coderef_err_reader_fd;
+            _close $self->{CODEREF_ERR_FD};
+        }
+        croak "$fork_err during fork";
+    }
 
     unless ( $kid->{PID} ) {
         if ( $self->{_sigusr1_after_fork} ) {
@@ -2828,7 +2837,9 @@ sub close_terminal {
     untie *STDOUT;
     untie *STDERR;
 
-    POSIX::setsid() || croak "POSIX::setsid() failed";
+    if ( POSIX::setsid() == -1 && !$!{EPERM} ) {
+        croak "POSIX::setsid() failed: $!";
+    }
     _debug "closing stdin, out, err"
       if _debugging_details;
     close STDIN;
